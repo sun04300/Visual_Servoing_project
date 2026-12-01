@@ -1,0 +1,9 @@
+feature_detector:
+  ros__parameters:
+    image_topic: /camera/image_raw
+
+ibvs_controller:
+  ros__parameters:
+    gain: 0.5
+    control_rate: 30.0
+    target_features: [320.0, 240.0]   # 목표 특징점 [u, v] (예: 640x480 화면 중앙)

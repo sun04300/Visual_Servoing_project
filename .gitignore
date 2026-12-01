@@ -1,0 +1,18 @@
+# colcon build 결과물
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+
+# ROS bag
+*.db3
+*.mcap
