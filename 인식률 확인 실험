@@ -1,0 +1,63 @@
+음부터 순서대로 쉽게 정리해 볼게요. 터미널(검은 창)은 3개만 쓰면 돼요.
+
+준비 (모든 실험 공통)
+• 터미널 1: 카메라와 로봇 연결은 평소 하던 대로 실행해요
+• 터미널 2: source ~/ros2_ws/install/setup.bash 를 먼저 하고 python3 marker_follow.py 를 실행해요
+• 터미널 3: 기록용이에요. 여기서도 source ~/ros2_ws/install/setup.bash 를 먼저 해요
+• 화면에 TRACKING ... 로그가 나오면 준비 완료예요
+
+실험 1. 거리 정확도 (약 10분)
+
+터미널 2를 Ctrl+C로 끄고, 로봇이 안 움직이게 다시 켜요:
+python3 marker_follow.py --ros-args -p enabled:=false
+마커를 카메라 정면 20cm에 두고 줄자로 렌즈에서 마커까지 정확히 재요
+터미널 3: ros2 topic echo /marker_follow/error --csv > dist_20.csv
+10초 기다린 뒤 Ctrl+C
+30cm, 40cm도 똑같이 해서 dist_30.csv, dist_40.csv 를 만들어요
+
+실험 2. 정상상태 오차 (약 5분)
+
+터미널 2를 원래대로 켜요 (enabled:=false 없이)
+마커를 세워두고 로봇이 따라가서 멈출 때까지 기다려요
+터미널 3: ros2 topic echo /marker_follow/error --csv > steady.csv
+30초 뒤 Ctrl+C. 이때 마커를 건드리면 안 돼요
+
+실험 3. 계단 응답 (약 5분)
+
+로봇이 마커를 보고 멈춰 있는 상태에서 터미널 3에 ros2 topic echo /marker_follow/error --csv > step1.csv
+2초 기다린 뒤 마커를 10cm 옆으로 한 번에 옮기고 그대로 둬요
+로봇이 다시 멈추고 5초 더 기다린 뒤 Ctrl+C
+3번 반복해서 step1~3.csv 를 만들어요
+
+계산 (파이썬 스크립트 하나로 끝내요)
+아래 코드를 analyze.py 로 저장하고 CSV 파일들과 같은 폴더에 둬요.
+
+import sys, pandas as pd, numpy as np, matplotlib.pyplot as plt
+mode, f = sys.argv[1], sys.argv[2]
+df = pd.read_csv(f, header=None)
+t = df[0] + df[1]*1e-9; t = t - t.iloc[0]
+c, d, p = df[3], df[4], df[5]          # 중앙각(도), 거리오차(m), 평행각(도)
+
+if mode == 'dist':                      # python3 analyze.py dist dist_20.csv 20
+    true = float(sys.argv[3])
+    z = (d + 0.30) * 100                # 측정 거리 cm
+    print(f'측정 {z.mean():.2f} cm, 실제 {true} cm, 오차 {z.mean()-true:+.2f} cm, 흔들림 {z.std():.2f} cm')
+elif mode == 'steady':                  # python3 analyze.py steady steady.csv
+    rms = lambda x: np.sqrt((x**2).mean())
+    print(f'RMS  중앙 {rms(c):.2f}도  거리 {rms(d)*100:.2f}cm  평행 {rms(p):.2f}도')
+elif mode == 'step':                    # python3 analyze.py step step1.csv
+    e = c.abs()
+    peak = e.idxmax(); final = e.iloc[-20:].mean()
+    after = e[peak:]
+    out = after[after > 2.0]            # ±2도 밖에 있던 마지막 시점
+    settle = (t[out.index[-1]] - t[peak]) if len(out) else 0.0
+    print(f'최대오차 {e.max():.1f}도, 최종 {final:.2f}도, 정착시간 {settle:.2f} s')
+    plt.plot(t, c); plt.axhline(2, ls='--'); plt.axhline(-2, ls='--')
+    plt.xlabel('time [s]'); plt.ylabel('center error [deg]'); plt.savefig(f.replace('.csv', '.png'))
+
+처음 한 번만 pip install pandas matplotlib 를 해두면 돼요.
+
+발표용 결과 정리
+• 실험 1 결과를 표로: 20/30/40cm별 오차(cm)
+• 실험 2 결과를 한 줄로: 중앙/거리/평행 RMS
+• 실험 3 그래프 한 장(step1.png)과 정착시간 평균
